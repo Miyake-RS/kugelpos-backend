@@ -1,0 +1,193 @@
+openapi: "3.1.0"
+info:
+  title: Cart Service - Bulk Quantity Reduce API
+  version: "1.0.0"
+  description: |
+    カートサービスの複数商品一括数量削減エンドポイント。
+    商品登録中状態のカートに対して、複数商品の数量を1回のリクエストで削減する。
+
+paths:
+  /api/v1/carts/{cart_id}/lineItems/bulkQuantityReduction:
+    patch:
+      summary: 複数商品の数量を一括削減する
+      description: |
+        カートに登録済みの複数商品の数量を一括で削減する。
+        - リストは1件以上100件以下であること
+        - 同一商品コードが重複する場合は削減数量を累積合算して適用する
+        - いずれか1件でも不正な場合はカートを更新しない（アトミック処理）
+        - カートが商品登録中状態のときのみ受け付ける
+      operationId: bulk_reduce_item_quantity
+      parameters:
+        - name: cart_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: カートID
+        - name: terminal_id
+          in: query
+          required: true
+          schema:
+            type: string
+          description: 端末ID
+        - name: X-Tenant-Code
+          in: header
+          required: true
+          schema:
+            type: string
+          description: テナントコード
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkQuantityReductionRequest'
+            examples:
+              normal:
+                summary: 正常系（2商品を一括削減）
+                value:
+                  - itemCode: "49-01"
+                    quantity: 2
+                  - itemCode: "49-02"
+                    quantity: 1
+              duplicate:
+                summary: 重複コード（累積合算）
+                value:
+                  - itemCode: "49-01"
+                    quantity: 2
+                  - itemCode: "49-01"
+                    quantity: 1
+      responses:
+        '200':
+          description: 一括削減成功。更新後のカート全体を返す。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseCart'
+              example:
+                success: true
+                code: 200
+                message: "Bulk quantity reduction completed. cart_id: abc123"
+                data:
+                  cartId: "abc123"
+                  status: "entering_item"
+                  lineItems:
+                    - itemCode: "49-01"
+                      quantity: 3
+                      unitPrice: 1000
+                      amount: 3000
+                      isCancelled: false
+                    - itemCode: "49-02"
+                      quantity: 4
+                      unitPrice: 500
+                      amount: 2000
+                      isCancelled: false
+                  subtotal: 5000
+        '400':
+          description: 削減数量が現在数量以上
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                code: 400
+                error_code: "402007"
+                message: "削減数量が現在数量以上です"
+        '401':
+          description: 認証エラー
+        '403':
+          description: 認可エラー
+        '404':
+          description: 指定した商品コードがカート内に存在しない
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                code: 404
+                error_code: "402006"
+                message: "指定した商品コードがカートに存在しません"
+        '422':
+          description: バリデーションエラー（空リスト・100件超過など）
+        '500':
+          description: 内部サーバーエラー
+
+components:
+  schemas:
+    BulkQuantityReductionRequest:
+      type: array
+      minItems: 1
+      maxItems: 100
+      items:
+        $ref: '#/components/schemas/BulkQuantityReductionItem'
+
+    BulkQuantityReductionItem:
+      type: object
+      required:
+        - itemCode
+        - quantity
+      properties:
+        itemCode:
+          type: string
+          description: 削減対象の商品コード
+          example: "49-01"
+        quantity:
+          type: integer
+          minimum: 1
+          description: 削減する数量
+          example: 2
+
+    ApiResponseCart:
+      type: object
+      properties:
+        success:
+          type: boolean
+        code:
+          type: integer
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Cart'
+
+    Cart:
+      type: object
+      properties:
+        cartId:
+          type: string
+        status:
+          type: string
+        lineItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineItem'
+        subtotal:
+          type: integer
+
+    LineItem:
+      type: object
+      properties:
+        itemCode:
+          type: string
+        quantity:
+          type: integer
+        unitPrice:
+          type: integer
+        amount:
+          type: integer
+        isCancelled:
+          type: boolean
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        code:
+          type: integer
+        error_code:
+          type: string
+        message:
+          type: string
