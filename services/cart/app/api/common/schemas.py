@@ -40,6 +40,16 @@ class BaseItemQuantityUpdateRequest(BaseSchemmaModel):
     quantity: int
 
 
+class BaseBulkQuantityReductionItem(BaseSchemmaModel):
+    """
+    Model representing a single item in a bulk quantity reduction request.
+    Contains the item code and the quantity to reduce.
+    """
+
+    item_code: str
+    quantity: int
+
+
 class BaseItemUnitPriceUpdateRequest(BaseSchemmaModel):
     """
     Request model for updating the unit price of an item in the cart.

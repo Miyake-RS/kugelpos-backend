@@ -314,6 +314,314 @@ async def test_line_item_operations(http_client):
     print("Line item operations test completed")
 
 
+# 一括数量削減のテスト
+@pytest.mark.asyncio
+async def test_bulk_quantity_reduction(http_client):
+    """一括数量削減（正常系・異常系）のテスト"""
+    token = await get_authentication_token()
+    tenant_id = await create_tenant(http_client, token)
+    terminal_info = await get_terminal_info(tenant_id)
+    terminal_id = terminal_info["terminalId"]
+    api_key = terminal_info.get("apiKey")
+    header = {"X-API-KEY": api_key}
+
+    current_status = terminal_info.get("status", "")
+    if current_status != "Opened":
+        await open_terminal(tenant_id)
+
+    # 新しいカートの作成
+    response = await http_client.post(
+        f"/api/v1/carts?terminal_id={terminal_id}",
+        json={"transaction_type": 101, "user_id": "99", "user_name": "John Doe"},
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    cartId = response.json().get("data").get("cartId")
+
+    # 商品を2種類追加（それぞれ数量5）
+    response = await http_client.post(
+        f"/api/v1/carts/{cartId}/lineItems?terminal_id={terminal_id}",
+        json=[
+            {"itemCode": "49-01", "quantity": 5},
+            {"itemCode": "49-02", "quantity": 5},
+        ],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_200_OK
+    line_items = response.json().get("data").get("lineItems")
+    assert len(line_items) == 2
+
+    # 正常系: 複数商品の数量を一括削減
+    response = await http_client.patch(
+        f"/api/v1/carts/{cartId}/lineItems/bulkQuantityReduction?terminal_id={terminal_id}",
+        json=[
+            {"itemCode": "49-01", "quantity": 2},
+            {"itemCode": "49-02", "quantity": 1},
+        ],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_200_OK
+    res = response.json()
+    assert res.get("success") is True
+    updated_items = res.get("data").get("lineItems")
+    item1 = next(li for li in updated_items if li.get("itemCode") == "49-01")
+    item2 = next(li for li in updated_items if li.get("itemCode") == "49-02")
+    assert item1.get("quantity") == 3  # 5 - 2
+    assert item2.get("quantity") == 4  # 5 - 1
+
+    # 異常系1: カートに存在しない item_code -> 404
+    response = await http_client.patch(
+        f"/api/v1/carts/{cartId}/lineItems/bulkQuantityReduction?terminal_id={terminal_id}",
+        json=[{"itemCode": "NONEXISTENT-CODE", "quantity": 1}],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+    # 異常系2: 削減数量 >= 現在数量 -> 400 (item1 の現在数量は3)
+    response = await http_client.patch(
+        f"/api/v1/carts/{cartId}/lineItems/bulkQuantityReduction?terminal_id={terminal_id}",
+        json=[{"itemCode": "49-01", "quantity": 3}],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    # カートをキャンセルして終了
+    await http_client.post(f"/api/v1/carts/{cartId}/cancel?terminal_id={terminal_id}", headers=header)
+
+    print("Bulk quantity reduction test completed")
+
+
+# 一括数量削減: 空リストの拒否テスト
+@pytest.mark.asyncio
+async def test_bulk_quantity_reduction_empty_list(http_client):
+    """空リスト送信時に 422 が返ることを確認するテスト"""
+    token = await get_authentication_token()
+    tenant_id = await create_tenant(http_client, token)
+    terminal_info = await get_terminal_info(tenant_id)
+    terminal_id = terminal_info["terminalId"]
+    api_key = terminal_info.get("apiKey")
+    header = {"X-API-KEY": api_key}
+
+    current_status = terminal_info.get("status", "")
+    if current_status != "Opened":
+        await open_terminal(tenant_id)
+
+    response = await http_client.post(
+        f"/api/v1/carts?terminal_id={terminal_id}",
+        json={"transaction_type": 101, "user_id": "99", "user_name": "John Doe"},
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    cart_id = response.json().get("data").get("cartId")
+
+    # 空リストを送信 -> 422
+    response = await http_client.patch(
+        f"/api/v1/carts/{cart_id}/lineItems/bulkQuantityReduction?terminal_id={terminal_id}",
+        json=[],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+    await http_client.post(f"/api/v1/carts/{cart_id}/cancel?terminal_id={terminal_id}", headers=header)
+    print("Empty list test completed")
+
+
+# 一括数量削減: 最大件数超過テスト
+@pytest.mark.asyncio
+async def test_bulk_quantity_reduction_over_limit(http_client):
+    """101件送信時に 422 が返ることを確認するテスト"""
+    token = await get_authentication_token()
+    tenant_id = await create_tenant(http_client, token)
+    terminal_info = await get_terminal_info(tenant_id)
+    terminal_id = terminal_info["terminalId"]
+    api_key = terminal_info.get("apiKey")
+    header = {"X-API-KEY": api_key}
+
+    current_status = terminal_info.get("status", "")
+    if current_status != "Opened":
+        await open_terminal(tenant_id)
+
+    response = await http_client.post(
+        f"/api/v1/carts?terminal_id={terminal_id}",
+        json={"transaction_type": 101, "user_id": "99", "user_name": "John Doe"},
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    cart_id = response.json().get("data").get("cartId")
+
+    # 101件リストを送信 -> 422
+    items_101 = [{"itemCode": f"ITEM-{i:03d}", "quantity": 1} for i in range(101)]
+    response = await http_client.patch(
+        f"/api/v1/carts/{cart_id}/lineItems/bulkQuantityReduction?terminal_id={terminal_id}",
+        json=items_101,
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+    await http_client.post(f"/api/v1/carts/{cart_id}/cancel?terminal_id={terminal_id}", headers=header)
+    print("Over limit test completed")
+
+
+# 一括数量削減: 重複コード累積合算テスト
+@pytest.mark.asyncio
+async def test_bulk_quantity_reduction_duplicate_accumulation(http_client):
+    """同一 item_code の削減数量が累積合算されることと小計が再計算されることを確認するテスト"""
+    token = await get_authentication_token()
+    tenant_id = await create_tenant(http_client, token)
+    terminal_info = await get_terminal_info(tenant_id)
+    terminal_id = terminal_info["terminalId"]
+    api_key = terminal_info.get("apiKey")
+    header = {"X-API-KEY": api_key}
+
+    current_status = terminal_info.get("status", "")
+    if current_status != "Opened":
+        await open_terminal(tenant_id)
+
+    response = await http_client.post(
+        f"/api/v1/carts?terminal_id={terminal_id}",
+        json={"transaction_type": 101, "user_id": "99", "user_name": "John Doe"},
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    cart_id = response.json().get("data").get("cartId")
+
+    # 49-01 を数量 5 で追加
+    response = await http_client.post(
+        f"/api/v1/carts/{cart_id}/lineItems?terminal_id={terminal_id}",
+        json=[{"itemCode": "49-01", "quantity": 5}],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_200_OK
+
+    # 同一 item_code を2回指定: 合計 2+1=3 削減 -> 残り 5-3=2
+    response = await http_client.patch(
+        f"/api/v1/carts/{cart_id}/lineItems/bulkQuantityReduction?terminal_id={terminal_id}",
+        json=[
+            {"itemCode": "49-01", "quantity": 2},
+            {"itemCode": "49-01", "quantity": 1},
+        ],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_200_OK
+    res = response.json()
+    assert res.get("success") is True
+    updated_items = res.get("data").get("lineItems")
+    item1 = next(li for li in updated_items if li.get("itemCode") == "49-01")
+    assert item1.get("quantity") == 2  # 5 - (2+1) = 2
+    # 小計が正確に再計算されていることを確認
+    assert item1.get("amount") == item1.get("quantity") * item1.get("unitPrice")
+
+    await http_client.post(f"/api/v1/carts/{cart_id}/cancel?terminal_id={terminal_id}", headers=header)
+    print("Duplicate accumulation test completed")
+
+
+# 一括数量削減: 混在リクエストのアトミック性テスト
+@pytest.mark.asyncio
+async def test_bulk_quantity_reduction_mixed_request_atomicity(http_client):
+    """正常商品コードと存在しない商品コードを混在させたとき、エラーが返りかつ正常商品の数量も変更されないことを確認するテスト"""
+    token = await get_authentication_token()
+    tenant_id = await create_tenant(http_client, token)
+    terminal_info = await get_terminal_info(tenant_id)
+    terminal_id = terminal_info["terminalId"]
+    api_key = terminal_info.get("apiKey")
+    header = {"X-API-KEY": api_key}
+
+    current_status = terminal_info.get("status", "")
+    if current_status != "Opened":
+        await open_terminal(tenant_id)
+
+    response = await http_client.post(
+        f"/api/v1/carts?terminal_id={terminal_id}",
+        json={"transaction_type": 101, "user_id": "99", "user_name": "John Doe"},
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    cart_id = response.json().get("data").get("cartId")
+
+    # 49-01 を数量 5 で追加
+    response = await http_client.post(
+        f"/api/v1/carts/{cart_id}/lineItems?terminal_id={terminal_id}",
+        json=[{"itemCode": "49-01", "quantity": 5}],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_200_OK
+
+    # 正常コード + 存在しないコードの混在リクエスト -> 404
+    response = await http_client.patch(
+        f"/api/v1/carts/{cart_id}/lineItems/bulkQuantityReduction?terminal_id={terminal_id}",
+        json=[
+            {"itemCode": "49-01", "quantity": 1},
+            {"itemCode": "NONEXISTENT-CODE", "quantity": 1},
+        ],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+    # アトミック性の確認: 49-01 の数量は変更されていないこと
+    response = await http_client.get(
+        f"/api/v1/carts/{cart_id}?terminal_id={terminal_id}",
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_200_OK
+    line_items = response.json().get("data").get("lineItems")
+    item1 = next(li for li in line_items if li.get("itemCode") == "49-01")
+    assert item1.get("quantity") == 5  # 変更されていないこと
+
+    await http_client.post(f"/api/v1/carts/{cart_id}/cancel?terminal_id={terminal_id}", headers=header)
+    print("Mixed request atomicity test completed")
+
+
+# 一括数量削減: 削減数量超過の両境界ケーステスト
+@pytest.mark.asyncio
+async def test_bulk_quantity_reduction_quantity_boundary(http_client):
+    """削減数量 > 現在数量のときに 400 が返ることを確認するテスト"""
+    token = await get_authentication_token()
+    tenant_id = await create_tenant(http_client, token)
+    terminal_info = await get_terminal_info(tenant_id)
+    terminal_id = terminal_info["terminalId"]
+    api_key = terminal_info.get("apiKey")
+    header = {"X-API-KEY": api_key}
+
+    current_status = terminal_info.get("status", "")
+    if current_status != "Opened":
+        await open_terminal(tenant_id)
+
+    response = await http_client.post(
+        f"/api/v1/carts?terminal_id={terminal_id}",
+        json={"transaction_type": 101, "user_id": "99", "user_name": "John Doe"},
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    cart_id = response.json().get("data").get("cartId")
+
+    # 49-01 を数量 3 で追加
+    response = await http_client.post(
+        f"/api/v1/carts/{cart_id}/lineItems?terminal_id={terminal_id}",
+        json=[{"itemCode": "49-01", "quantity": 3}],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_200_OK
+
+    # boundary case 1: reduction_qty == current_qty (3 == 3) -> 400
+    response = await http_client.patch(
+        f"/api/v1/carts/{cart_id}/lineItems/bulkQuantityReduction?terminal_id={terminal_id}",
+        json=[{"itemCode": "49-01", "quantity": 3}],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    # boundary case 2: reduction_qty > current_qty (4 > 3) -> 400
+    response = await http_client.patch(
+        f"/api/v1/carts/{cart_id}/lineItems/bulkQuantityReduction?terminal_id={terminal_id}",
+        json=[{"itemCode": "49-01", "quantity": 4}],
+        headers=header,
+    )
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    await http_client.post(f"/api/v1/carts/{cart_id}/cancel?terminal_id={terminal_id}", headers=header)
+    print("Quantity boundary test completed")
+
+
 # 割引処理のテスト
 @pytest.mark.asyncio
 async def test_discount_operations(http_client):

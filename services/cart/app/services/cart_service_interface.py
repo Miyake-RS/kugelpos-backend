@@ -25,3 +25,16 @@ class ICartService(ABC):
             CartDocument: The current cart document instance
         """
         pass
+
+    @abstractmethod
+    async def bulk_reduce_item_quantity_in_cart_async(self, items: list[dict]) -> CartDocument:
+        """
+        Bulk reduce the quantity of multiple line items in the cart by item_code.
+
+        Args:
+            items: List of dicts with keys 'item_code' (str) and 'quantity' (int, reduction amount)
+
+        Returns:
+            CartDocument: The updated cart document with reduced quantities
+        """
+        pass

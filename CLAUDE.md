@@ -149,3 +149,10 @@ Format: XXYYZZ
 - Service settings in `/config/settings_*.py`
 - Dapr components in `/dapr/components/`
 - Dapr HTTP port: Default 3500 (configurable via `DAPR_HTTP_PORT`)
+
+## Active Technologies
+- Python 3.12 + FastAPI, Pydantic v2, Motor (MongoDB), Dapr, kugel_common (001-bulk-quantity-reduce)
+- MongoDB（Motor async）+ Redisキャッシュ（Dapr State） (001-bulk-quantity-reduce)
+
+## Recent Changes
+- 001-bulk-quantity-reduce: Added Python 3.12 + FastAPI, Pydantic v2, Motor (MongoDB), Dapr, kugel_common

@@ -251,6 +251,40 @@ class DiscountRestrictionException(ServiceException):
         )
 
 
+class LineItemNotFoundInCartException(ServiceException):
+    """
+    Exception raised when a line item with the specified item_code is not found in the cart.
+    指定した item_code の行がカート内に存在しない場合に発生する例外
+    """
+
+    def __init__(self, message, logger=None, original_exception=None):
+        super().__init__(
+            message,
+            logger,
+            original_exception,
+            CartErrorCode.LINE_ITEM_NOT_FOUND_IN_CART,
+            CartErrorMessage.get_message(CartErrorCode.LINE_ITEM_NOT_FOUND_IN_CART),
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+
+class QuantityReductionExceedsException(ServiceException):
+    """
+    Exception raised when the reduction quantity is greater than or equal to the current quantity.
+    削減数量が現在数量以上の場合に発生する例外
+    """
+
+    def __init__(self, message, logger=None, original_exception=None):
+        super().__init__(
+            message,
+            logger,
+            original_exception,
+            CartErrorCode.QUANTITY_REDUCTION_EXCEEDS_CURRENT,
+            CartErrorMessage.get_message(CartErrorCode.QUANTITY_REDUCTION_EXCEEDS_CURRENT),
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+
 # その他のエラー
 class ExternalServiceException(ServiceException):
     """
