@@ -22,6 +22,7 @@ from app.api.common.schemas import (
     BaseTran,
     BaseStore,
     BaseUser,
+    BaseBulkQuantityReductionItem,
 )
 
 
@@ -38,6 +39,15 @@ class ItemQuantityUpdateRequest(BaseItemQuantityUpdateRequest):
     """
     API v1 model for item quantity update requests.
     Used when changing the quantity of an item in the cart.
+    """
+
+    pass
+
+
+class BulkQuantityReductionItem(BaseBulkQuantityReductionItem):
+    """
+    API v1 model for a single item in a bulk quantity reduction request.
+    Used when reducing quantities of multiple items in the cart at once.
     """
 
     pass

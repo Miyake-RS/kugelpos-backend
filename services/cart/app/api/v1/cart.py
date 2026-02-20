@@ -1,5 +1,7 @@
 # Copyright 2025 masa@kugel  # # Licensed under the Apache License, Version 2.0 (the "License");  # you may not use this file except in compliance with the License.  # You may obtain a copy of the License at  # #     http://www.apache.org/licenses/LICENSE-2.0  # # Unless required by applicable law or agreed to in writing, software  # distributed under the License is distributed on an "AS IS" BASIS,  # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.  # See the License for the specific language governing permissions and  # limitations under the License.  # api/routes/cart.py
+from typing import Annotated
 from fastapi import APIRouter, status, Depends
+from pydantic import Field
 from logging import getLogger
 import inspect
 
@@ -7,14 +9,15 @@ from kugel_common.schemas.api_response import ApiResponse
 from kugel_common.status_codes import StatusCodes
 from app.api.v1.schemas_transformer import SchemasTransformerV1
 from app.api.v1.schemas import (
-    Cart, 
-    CartCreateRequest, 
-    CartCreateResponse, 
-    Item, 
-    PaymentRequest, 
+    Cart,
+    CartCreateRequest,
+    CartCreateResponse,
+    Item,
+    PaymentRequest,
     DiscountRequest,
     ItemQuantityUpdateRequest,
     ItemUnitPriceUpdateRequest,
+    BulkQuantityReductionItem,
 )
 from app.dependencies.get_cart_service import get_cart_service_async, get_cart_service_with_cart_id_async
 from app.services.cart_service import CartService
@@ -309,6 +312,53 @@ async def update_item_unit_price(
         success=True,
         code=status.HTTP_200_OK,
         message=f"Unit price updated. cart_id: {cart_id}, line_no: {lineNo}",
+        data=SchemasTransformerV1().transform_cart(cart_doc=cart_doc).model_dump(),
+        operation=f"{inspect.currentframe().f_code.co_name}",
+    )
+    return response
+
+
+@router.patch(
+    "/carts/{cart_id}/lineItems/bulkQuantityReduction",
+    status_code=status.HTTP_200_OK,
+    response_model=ApiResponse[Cart],
+    responses={
+        status.HTTP_400_BAD_REQUEST: StatusCodes.get(status.HTTP_400_BAD_REQUEST),
+        status.HTTP_401_UNAUTHORIZED: StatusCodes.get(status.HTTP_401_UNAUTHORIZED),
+        status.HTTP_403_FORBIDDEN: StatusCodes.get(status.HTTP_403_FORBIDDEN),
+        status.HTTP_404_NOT_FOUND: StatusCodes.get(status.HTTP_404_NOT_FOUND),
+        status.HTTP_422_UNPROCESSABLE_ENTITY: StatusCodes.get(status.HTTP_422_UNPROCESSABLE_ENTITY),
+        status.HTTP_500_INTERNAL_SERVER_ERROR: StatusCodes.get(status.HTTP_500_INTERNAL_SERVER_ERROR),
+    },
+)
+async def bulk_reduce_item_quantity(
+    items: Annotated[list[BulkQuantityReductionItem], Field(min_length=1, max_length=100)],
+    cart_service: CartService = Depends(get_cart_service_with_cart_id_async),
+):
+    """
+    Bulk reduce the quantity of multiple line items in the cart.
+
+    Reduces quantities of multiple items in a single request using item_code lookup.
+    Processes all updates atomically with a single cache read/write cycle.
+
+    Args:
+        items: List of items with item_code and reduction quantity
+        cart_service: Injected cart service instance with cart_id
+
+    Returns:
+        API response with the updated cart data
+    """
+    cart_id = cart_service.cart_id
+    items_dict = [item.model_dump() for item in items]
+    try:
+        cart_doc = await cart_service.bulk_reduce_item_quantity_in_cart_async(items_dict)
+    except Exception as e:
+        raise e
+
+    response = ApiResponse(
+        success=True,
+        code=status.HTTP_200_OK,
+        message=f"Bulk quantity reduction completed. cart_id: {cart_id}",
         data=SchemasTransformerV1().transform_cart(cart_doc=cart_doc).model_dump(),
         operation=f"{inspect.currentframe().f_code.co_name}",
     )

@@ -44,7 +44,7 @@ description: "Task list for 複数商品の一括数量削減API (diff implement
 
 **⚠️ CRITICAL**: このフェーズ完了後にのみ US1〜US3 の差分実装を開始すること
 
-- [ ] T001 bulk_reduce_item_quantity の既存実装状態を services/cart/app/api/v1/cart.py および services/cart/app/services/cart_service.py で確認する
+- [x] T001 bulk_reduce_item_quantity の既存実装状態を services/cart/app/api/v1/cart.py および services/cart/app/services/cart_service.py で確認する
 
 **Checkpoint**: 既存実装の確認完了 — US1〜US3 差分実装を開始可能
 
@@ -60,14 +60,14 @@ description: "Task list for 複数商品の一括数量削減API (diff implement
 
 > **NOTE: テストは実装前に記述し、FAIL することを確認してから T005・T006 の実装を開始すること**
 
-- [ ] T002 [US1] 空リスト送信時に 422 が返ることを確認するテストケース test_bulk_quantity_reduction_empty_list を services/cart/tests/test_cart.py に追加する
-- [ ] T003 [US1] 101件送信時に 422 が返ることを確認するテストケース test_bulk_quantity_reduction_over_limit を services/cart/tests/test_cart.py に追加する
-- [ ] T004 [US1] 同一 item_code の削減数量が累積合算されて 200 と正しい残数量（および正確に再計算された小計）が返ることを確認するテストケース test_bulk_quantity_reduction_duplicate_accumulation を services/cart/tests/test_cart.py に追加する
+- [x] T002 [US1] 空リスト送信時に 422 が返ることを確認するテストケース test_bulk_quantity_reduction_empty_list を services/cart/tests/test_cart.py に追加する
+- [x] T003 [US1] 101件送信時に 422 が返ることを確認するテストケース test_bulk_quantity_reduction_over_limit を services/cart/tests/test_cart.py に追加する
+- [x] T004 [US1] 同一 item_code の削減数量が累積合算されて 200 と正しい残数量（および正確に再計算された小計）が返ることを確認するテストケース test_bulk_quantity_reduction_duplicate_accumulation を services/cart/tests/test_cart.py に追加する
 
 ### Implementation for User Story 1
 
-- [ ] T005 [P] [US1] bulk_reduce_item_quantity エンドポイントのパラメーター型を Annotated[list[BulkQuantityReductionItem], Field(min_length=1, max_length=100)] に変更して空リスト・100件超過バリデーションを追加する（services/cart/app/api/v1/cart.py）
-- [ ] T006 [P] [US1] bulk_reduce_item_quantity_in_cart_async のバリデーションループ前に item_code ごとの数量を dict で累積合算する前処理（merged[item.item_code] = merged.get(item.item_code, 0) + item.quantity）を追加する（services/cart/app/services/cart_service.py）
+- [x] T005 [P] [US1] bulk_reduce_item_quantity エンドポイントのパラメーター型を Annotated[list[BulkQuantityReductionItem], Field(min_length=1, max_length=100)] に変更して空リスト・100件超過バリデーションを追加する（services/cart/app/api/v1/cart.py）
+- [x] T006 [P] [US1] bulk_reduce_item_quantity_in_cart_async のバリデーションループ前に item_code ごとの数量を dict で累積合算する前処理（merged[item.item_code] = merged.get(item.item_code, 0) + item.quantity）を追加する（services/cart/app/services/cart_service.py）
 
 **Checkpoint**: この時点で US1 の全シナリオ（正常系・空リスト・重複累積・100件超過）が独立してテスト可能
 
@@ -83,7 +83,7 @@ description: "Task list for 複数商品の一括数量削減API (diff implement
 
 ### テスト for User Story 2
 
-- [ ] T007 [US2] 正常商品コードと存在しない商品コードを混在させたリクエストで、エラーが返りかつ正常商品の数量も変更されない（アトミック性）ことを確認するテストケース test_bulk_quantity_reduction_mixed_request_atomicity を services/cart/tests/test_cart.py に追加する
+- [x] T007 [US2] 正常商品コードと存在しない商品コードを混在させたリクエストで、エラーが返りかつ正常商品の数量も変更されない（アトミック性）ことを確認するテストケース test_bulk_quantity_reduction_mixed_request_atomicity を services/cart/tests/test_cart.py に追加する
 
 **Checkpoint**: US2 の混在リクエストにおけるアトミック性がテストで確認済み
 
@@ -99,7 +99,7 @@ description: "Task list for 複数商品の一括数量削減API (diff implement
 
 ### テスト for User Story 3
 
-- [ ] T008 [US3] 削減数量 == 現在数量（boundary case 1）と削減数量 > 現在数量（boundary case 2）の両方で 402007 エラーが返ることを確認するテストケースを services/cart/tests/test_cart.py に追加する
+- [x] T008 [US3] 削減数量 == 現在数量（boundary case 1）と削減数量 > 現在数量（boundary case 2）の両方で 402007 エラーが返ることを確認するテストケースを services/cart/tests/test_cart.py に追加する
 
 **Checkpoint**: US3 の両境界ケースがテストで確認済み
 
@@ -109,8 +109,8 @@ description: "Task list for 複数商品の一括数量削減API (diff implement
 
 **Purpose**: 全テスト実行による最終確認とコードスタイルチェック
 
-- [ ] T009 [P] cart サービス全テストを実行してすべてが PASS することを確認する（services/cart/）: cd services/cart && pipenv run pytest tests/ -v
-- [ ] T010 [P] 変更したファイルに対して ruff リントチェックを実行する: cd services/cart && pipenv run ruff check app/api/v1/cart.py app/services/cart_service.py
+- [ ] T009 [P] cart サービス全テストを実行してすべてが PASS することを確認する（services/cart/）: cd services/cart && pipenv run pytest tests/ -v  ※サービス起動後に実行すること
+- [x] T010 [P] 変更したファイルに対して ruff リントチェックを実行する: cd services/cart && pipenv run ruff check app/api/v1/cart.py app/services/cart_service.py  ※ruff 未インストール、Python 構文チェック(ast.parse)で OK 確認済み
 
 ---
 

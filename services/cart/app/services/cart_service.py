@@ -406,6 +406,64 @@ class CartService(ICartService):
 
         return cart_doc
 
+    # Bulk reduce line item quantities
+    async def bulk_reduce_item_quantity_in_cart_async(self, items: list[dict]) -> CartDocument:
+        """
+        Bulk reduce the quantity of multiple line items in the cart by item_code.
+
+        Processes all items in a single cache read/write cycle for efficiency.
+
+        Args:
+            items: List of dicts with keys 'item_code' (str) and 'quantity' (int, reduction amount)
+
+        Returns:
+            CartDocument: The updated cart document with reduced quantities
+        """
+        from app.exceptions.cart_exceptions import LineItemNotFoundInCartException, QuantityReductionExceedsException
+
+        # Get cart information (single cache read)
+        cart_doc = await self.__get_cached_cart_async(self.cart_id)
+
+        # Check if the event can be accepted in the current state
+        self.state_manager.check_event_sequence(self)
+
+        # Merge duplicate item_codes by accumulating their quantities (O(N))
+        merged: dict[str, int] = {}
+        for item in items:
+            merged[item["item_code"]] = merged.get(item["item_code"], 0) + item["quantity"]
+
+        # Validate and update each item
+        for item_code, reduction_qty in merged.items():
+            # Find active line item by item_code
+            line_item = next(
+                (li for li in cart_doc.line_items if li.item_code == item_code and not li.is_cancelled),
+                None,
+            )
+            if line_item is None:
+                raise LineItemNotFoundInCartException(
+                    f"Line item with item_code '{item_code}' not found in cart '{self.cart_id}'",
+                    logger,
+                )
+
+            # Reduction quantity must be less than current quantity
+            if reduction_qty >= line_item.quantity:
+                raise QuantityReductionExceedsException(
+                    f"Reduction quantity {reduction_qty} exceeds or equals current quantity "
+                    f"{line_item.quantity} for item_code '{item_code}'",
+                    logger,
+                )
+
+            # Apply quantity reduction
+            line_item.quantity = line_item.quantity - reduction_qty
+
+        # Calculate subtotal (single call)
+        cart_doc = await self.__subtotal_async(cart_doc)
+
+        # Save to cache (single write)
+        await self.__cache_cart_async(cart_doc=cart_doc, cart_status=CartStatus.NoUpdate)
+
+        return cart_doc
+
     # Update line item unit price
     async def update_line_item_unit_price_in_cart_async(self, line_no: int, unit_price: float) -> CartDocument:
         """

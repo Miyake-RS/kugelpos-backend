@@ -32,6 +32,8 @@ class CartErrorCode:
     BALANCE_LESS_THAN_DISCOUNT = "402003"  # 残高が値引金額より小さい
     DISCOUNT_ALLOCATION_ERROR = "402004"  # 値引の按分処理に失敗
     DISCOUNT_RESTRICTION = "402005"  # 値引禁止商品
+    LINE_ITEM_NOT_FOUND_IN_CART = "402006"  # カート内に指定 item_code の行が存在しない
+    QUANTITY_REDUCTION_EXCEEDS_CURRENT = "402007"  # 削減数量 >= 現在の数量
 
     # 支払関連エラー (403xx)
     BALANCE_ZERO = "403001"  # 残高が既にゼロ
@@ -75,6 +77,8 @@ class CartErrorMessage:
             CartErrorCode.BALANCE_LESS_THAN_DISCOUNT: "値引金額が残高より多いです",
             CartErrorCode.DISCOUNT_ALLOCATION_ERROR: "値引の按分処理に失敗しました",
             CartErrorCode.DISCOUNT_RESTRICTION: "値引禁止商品です",
+            CartErrorCode.LINE_ITEM_NOT_FOUND_IN_CART: "カート内に指定された商品が見つかりません",
+            CartErrorCode.QUANTITY_REDUCTION_EXCEEDS_CURRENT: "削減数量が現在の数量以上です",
             # その他
             CartErrorCode.TERMINAL_STATUS_ERROR: "端末の状態を確認してください",
             CartErrorCode.SIGN_IN_OUT_ERROR: "担当者の登録状況を確認してください",
@@ -101,6 +105,8 @@ class CartErrorMessage:
             CartErrorCode.BALANCE_LESS_THAN_DISCOUNT: "Balance is less than discount",
             CartErrorCode.DISCOUNT_ALLOCATION_ERROR: "Discount allocation error",
             CartErrorCode.DISCOUNT_RESTRICTION: "Discount restriction",
+            CartErrorCode.LINE_ITEM_NOT_FOUND_IN_CART: "Line item with specified item code not found in cart",
+            CartErrorCode.QUANTITY_REDUCTION_EXCEEDS_CURRENT: "Reduction quantity exceeds or equals current quantity",
             # その他
             CartErrorCode.TERMINAL_STATUS_ERROR: "Check terminal status",
             CartErrorCode.SIGN_IN_OUT_ERROR: "Check sign-in/out status",
